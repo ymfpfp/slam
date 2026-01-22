@@ -6,15 +6,20 @@ distinctive and repeatable. Algorithm is your choice, each feature is marked wit
 unique "description".
 """
 
+from __future__ import annotations
 import numpy as np
 import cv2 as cv
 
-orb = cv.ORB_create()
+orb = cv.ORB_create() # type: ignore
+# ChatGPT says that ratio test is better than cross-checking.
+bf = cv.BFMatcher(cv.NORM_HAMMING, crossCheck=False)
 
 class Features:
     # TODO: x stride, y stride
     def __init__(self, frame: np.ndarray):
-        self.kp = orb.detect(frame, None)
+        self.kp, self.des = orb.detectAndCompute(frame, None)
 
-    def describe(self):
-        pass
+    def compare(self, other: Features):
+        """Compare with other set of features."""
+        matches = bf.match(self.des, other.des)
+        return matches

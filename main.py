@@ -25,8 +25,8 @@ def to_surface(frame: np.ndarray, scaled: tuple[int, int]):
     return pygame.transform.scale(surface, scaled)
 
 def main():
-    cam0_path = PATH / "cam1"
-    cam1_path = PATH / "cam0"
+    cam0_path = PATH / "cam0"
+    cam1_path = PATH / "cam1"
 
     cam0 = cam0_path / "data"
     cam1 = cam1_path / "data"
@@ -37,10 +37,9 @@ def main():
 
     FRAMES = 2
     # Purely for purposes of rendering.
-    scaled = 2
-    scaled_width, scaled_height = int(W / scaled), int(H / scaled)
+    scaled = (int(W / 2), int(H / 2))
 
-    display = pygame.display.set_mode((scaled_width * FRAMES, scaled_height))
+    display = pygame.display.set_mode((scaled[0] * FRAMES, scaled[1]))
 
     left = Viewer(str(cam0))
     right = Viewer(str(cam1))
@@ -50,6 +49,19 @@ def main():
     prev_features: Optional[Features] = None
     # Let's store the last ten trajectories.
     trajectory = deque(maxlen=10)
+
+    # Matrices to create rect
+    lr_x, lr_y = cv.initUndistortRectifyMap(
+        stereo_camera.left.K, stereo_camera.left.D,
+        stereo_camera.left_R, stereo_camera.left_P,
+        (W, H), cv.CV_32FC1
+    )
+
+    rr_x, rr_y = cv.initUndistortRectifyMap(
+        stereo_camera.right.K, stereo_camera.right.D,
+        stereo_camera.right_R, stereo_camera.right_P,
+        (W, H), cv.CV_32FC1
+    )
 
     done = False
     while not done:
@@ -65,40 +77,27 @@ def main():
 
         # Identify features in left and right, and then merge them together.
         left_features = Features(left_as_gray)
-        right_features = Features(right_array)
+        right_features = Features(right_as_gray)
+        left_matched, right_matched, _ = left_features.match(right_features)
+        left_pts, right_pts = stereo_camera.rectify_points(left_matched, right_matched)
 
         # --- DRAWING, just for debugging.
-        lr_x, lr_y = cv.initUndistortRectifyMap(
-            stereo_camera.left.K, stereo_camera.left.D,
-            stereo_camera.left_R, stereo_camera.left_P,
-            (W, H), cv.CV_32FC1
-        )
-
-        rr_x, rr_y = cv.initUndistortRectifyMap(
-            stereo_camera.right.K, stereo_camera.right.D,
-            stereo_camera.right_R, stereo_camera.right_P,
-            (W, H), cv.CV_32FC1
-        )
-
-        lr_frame = to_surface(cv.remap(left_array, lr_x, lr_y, cv.INTER_LINEAR), (scaled_width, scaled_height))
-        rr_frame = to_surface(cv.remap(right_array, rr_x, rr_y, cv.INTER_LINEAR), (scaled_width, scaled_height))
+        lr_frame = to_surface(cv.remap(left_array, lr_x, lr_y, cv.INTER_LINEAR), scaled)
+        rr_frame = to_surface(cv.remap(right_array, rr_x, rr_y, cv.INTER_LINEAR), scaled)
 
         # Use left frame for display.
         display.blit(lr_frame, (0, 0))
-        display.blit(rr_frame, (scaled_width, 0))
+        display.blit(rr_frame, (scaled[0], 0))
 
-        for p in left_features.kp:
-            x = p.pt[0] / scaled
-            y = p.pt[1] / scaled
-            pygame.draw.circle(display, (0, 255, 0), (x, y), 1)
+        for lp, rp in zip(left_pts, right_pts):
+            lx, ly = [int(p / 2) for i, p in enumerate(lp)]
+            rx, ry = [int(p / 2) for i, p in enumerate(rp)]
+            pygame.draw.circle(display, (0, 255, 0), (lx, ly), 1)
+            pygame.draw.circle(display, (0, 255, 0), (rx + scaled[0], ry), 1)
+            pygame.draw.aaline(display, (0, 255, 0), (lx, ly), (rx + scaled[0], ry))
 
-        for p in right_features.kp:
-            x = p.pt[0] / scaled
-            y = p.pt[1] / scaled
-            pygame.draw.circle(display, (0, 255, 0), (x + scaled_width, y), 1)
-
-        if prev_features is not None:
-            prev_features.compare(left_features)
+        # if prev_features is not None:
+        #     prev_features.compare(left_features)
         
         prev_features = left_features
     

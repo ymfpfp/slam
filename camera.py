@@ -16,7 +16,7 @@ class Camera:
     """Describe distortion of camera with k1 k2 (radial), p1 p2 (tangential)."""
     D: np.ndarray
 
-    # Rig -> camera transform. In stereo, left usually is identity.
+    """Rig -> camera transform. In stereo, left usually is identity, to describe the canonical camera setup."""
     rig_to_camera: np.ndarray
 
     @property

@@ -95,5 +95,20 @@ class StereoCamera:
         return rectify(l_pts, self.left, self.left_R, self.left_P), \
                rectify(r_pts, self.right, self.right_R, self.right_P)
 
-    def triangulate_points(self, l_ptrs, r_ptrs):
-        pass
+    def triangulate_points(self, l_pts: np.ndarray, r_pts: np.ndarray):
+        """Triangulate points to return (x, y, z) vectors in 3D space along with their matching 2D vector."""
+        # Convert from (N, 2) -> (2, N) to get (x, y).
+        l_transposed = l_pts.transpose()
+        r_transposed = r_pts.transpose()
+        # I assume OpenCV uses epipolar geometry to calculate the z value.
+        triangulated = cv.triangulatePoints(self.left_P, self.right_P, l_transposed, r_transposed)
+
+        # Convert to (x, y, z) by slicing and dividing by w.
+        pts = triangulated[:3] / triangulated[3]
+
+        # Filter by z > 0.
+        mask = pts[:, 2] > 0
+
+        # Tranpose to get (N, 3) vs. (3, N)
+        return pts.transpose()
+

@@ -39,7 +39,6 @@ class Features:
                 self_pts, other_pts,
                 method=cv.FM_RANSAC,
                 ransacReprojThreshold=ransac_threshold,
-                confidence=0.99
             )
             if mask is None:
                 inliers = np.zeros(len(self_pts), dtype=bool)

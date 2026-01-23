@@ -9,4 +9,5 @@ dependencies = [
     "opencv-python>=4.13.0.90",
     "pygame>=2.6.1",
     "pyyaml>=6.0.3",
+    "rerun-sdk>=0.28.2",
 ]

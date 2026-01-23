@@ -1,28 +1,24 @@
-from re import A
 from collections import deque
 from pathlib import Path
 from typing import Optional
 import cv2 as cv
 import numpy as np
+import rerun as rr
 import pygame
 
 from camera import StereoCamera
 from features import Features
 from viewer import Viewer
+from vo import VisualOdometry
 
-PATH = Path("/Users/jc/Programming/bbos.slam/datasets/gt/")
+PATH = Path("datasets/gt/").absolute()
 FPS = 15
 
-pygame.init()
 clock = pygame.time.Clock()
 
 def refactor():
     # Load camera
     pass
-
-def to_surface(frame: np.ndarray, scaled: tuple[int, int]):
-    surface = pygame.surfarray.make_surface(frame.swapaxes(0, 1))
-    return pygame.transform.scale(surface, scaled)
 
 def main():
     cam0_path = PATH / "cam0"
@@ -35,20 +31,23 @@ def main():
     stereo_camera = StereoCamera(str(cam0_path / "sensor.yaml"), str(cam1_path / "sensor.yaml"))
     W, H = stereo_camera.width, stereo_camera.height
 
+    vo = VisualOdometry()
+
     FRAMES = 2
     # Purely for purposes of rendering.
-    scaled = (int(W / 2), int(H / 2))
+    scale = 0.5
+    scaled = (int(W * scale), int(H * scale))
 
-    display = pygame.display.set_mode((scaled[0] * FRAMES, scaled[1]))
+    # In the bottom half, we're going to render zoom in/out
+    zoom = 0.5
+
+    rr.init("vio", spawn=True)
+    rr.log("world", rr.TextLog("Hello, world!"))
 
     left = Viewer(str(cam0))
     right = Viewer(str(cam1))
 
     print("Done loading frames for viewer")
-    
-    prev_features: Optional[Features] = None
-    # Let's store the last ten trajectories.
-    trajectory = deque(maxlen=10)
 
     # Matrices to create rect
     lr_x, lr_y = cv.initUndistortRectifyMap(
@@ -65,46 +64,35 @@ def main():
 
     done = False
     while not done:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                done = True
-
         left_array = left.next()
         right_array = right.next()
 
         left_as_gray = cv.cvtColor(left_array, cv.COLOR_BGR2GRAY)
         right_as_gray = cv.cvtColor(right_array, cv.COLOR_BGR2GRAY)
 
-        # Identify features in left and right, and then merge them together.
-        left_features = Features(left_as_gray)
-        right_features = Features(right_as_gray)
-        left_matched, right_matched, _ = left_features.match(right_features)
-        left_pts, right_pts = stereo_camera.rectify_points(left_matched, right_matched)
+        left_pts, right_pts, moved_pts = vo.track(stereo_camera, left_as_gray, right_as_gray)
 
-        # --- DRAWING, just for debugging.
-        lr_frame = to_surface(cv.remap(left_array, lr_x, lr_y, cv.INTER_LINEAR), scaled)
-        rr_frame = to_surface(cv.remap(right_array, rr_x, rr_y, cv.INTER_LINEAR), scaled)
-
-        # Use left frame for display.
-        display.blit(lr_frame, (0, 0))
-        display.blit(rr_frame, (scaled[0], 0))
-
-        for lp, rp in zip(left_pts, right_pts):
-            lx, ly = [int(p / 2) for i, p in enumerate(lp)]
-            rx, ry = [int(p / 2) for i, p in enumerate(rp)]
-            pygame.draw.circle(display, (0, 255, 0), (lx, ly), 1)
-            pygame.draw.circle(display, (0, 255, 0), (rx + scaled[0], ry), 1)
-            pygame.draw.aaline(display, (0, 255, 0), (lx, ly), (rx + scaled[0], ry))
-
-        # if prev_features is not None:
-        #     prev_features.compare(left_features)
-        
-        prev_features = left_features
+        lr_frame = cv.remap(left_array, lr_x, lr_y, cv.INTER_LINEAR)
+        rr_frame = cv.remap(right_array, rr_x, rr_y, cv.INTER_LINEAR)
     
-        pygame.display.update()
+        stitched = np.concatenate([lr_frame, rr_frame], axis=1)
+        rr.log("camera/frame", rr.Image(stitched))
+      
+        rr.log("camera/frame/left_pts", rr.Points2D(left_pts, radii=5, colors=(0, 255, 0)))
+        right_pts[:, 0] += W
+        rr.log("camera/frame/right_pts", rr.Points2D(right_pts, radii=5, colors=(0, 255, 0)))
+        rr.log("camera/frame/moved_pts", rr.Points2D(moved_pts, radii=6, colors=(255, 0, 0)))
+
+        segments = np.stack([left_pts, right_pts], axis=1)
+        rr.log("camera/frame/segments", rr.LineStrips2D(segments, radii=1, colors=(0, 255, 0)))
+
+        rr.log("world/pose", rr.LineStrips3D([vo.poses]))
+
         clock.tick(FPS)
 
-    pygame.quit()
-
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+
     main()

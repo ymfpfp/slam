@@ -1,5 +1,7 @@
 Ground truth (RealSense with `pycuvslam` is pretty decent):
 
+https://github.com/user-attachments/assets/0f2a9398-2b02-4797-ae00-8ca0ea85e815
+
 With stereo (rectification):
 
 1. Preprocess frame, i.e. grayscale

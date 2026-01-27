@@ -4,7 +4,8 @@ from typing import Optional
 import cv2 as cv
 import numpy as np
 import rerun as rr
-import pygame
+import rerun.blueprint as rrb
+import time
 
 from camera import StereoCamera
 from features import Features
@@ -13,8 +14,7 @@ from vo import VisualOdometry
 
 PATH = Path("datasets/gt/").absolute()
 FPS = 15
-
-clock = pygame.time.Clock()
+FREQ = 1 / FPS
 
 def refactor():
     # Load camera
@@ -42,7 +42,14 @@ def main():
     zoom = 0.5
 
     rr.init("vio", spawn=True)
-    rr.log("world", rr.TextLog("Hello, world!"))
+    rr.send_blueprint(
+        rrb.Blueprint(
+            rrb.Horizontal(
+                rrb.Spatial2DView(origin="camera", name="camera"),
+                rrb.Spatial3DView(origin="world", name="world")
+            )
+        )
+    )
 
     left = Viewer(str(cam0))
     right = Viewer(str(cam1))
@@ -62,33 +69,44 @@ def main():
         (W, H), cv.CV_32FC1
     )
 
-    done = False
-    while not done:
-        left_array = left.next()
-        right_array = right.next()
+    while True:
+        t = time.monotonic()
+
+        left_array, _ = left.next()
+        right_array, _ = right.next()
 
         left_as_gray = cv.cvtColor(left_array, cv.COLOR_BGR2GRAY)
         right_as_gray = cv.cvtColor(right_array, cv.COLOR_BGR2GRAY)
 
-        left_pts, right_pts, moved_pts = vo.track(stereo_camera, left_as_gray, right_as_gray)
+        left_pts, right_pts, moved_pts = vo.track(
+            stereo_camera, 
+            left_as_gray, 
+            right_as_gray
+        )
 
         lr_frame = cv.remap(left_array, lr_x, lr_y, cv.INTER_LINEAR)
         rr_frame = cv.remap(right_array, rr_x, rr_y, cv.INTER_LINEAR)
     
         stitched = np.concatenate([lr_frame, rr_frame], axis=1)
-        rr.log("camera/frame", rr.Image(stitched))
+        rr.log("camera", rr.Image(stitched))
       
-        rr.log("camera/frame/left_pts", rr.Points2D(left_pts, radii=5, colors=(0, 255, 0)))
+        rr.log("camera/left_pts", rr.Points2D(left_pts, radii=5, colors=(0, 255, 0)))
         right_pts[:, 0] += W
-        rr.log("camera/frame/right_pts", rr.Points2D(right_pts, radii=5, colors=(0, 255, 0)))
-        rr.log("camera/frame/moved_pts", rr.Points2D(moved_pts, radii=6, colors=(255, 0, 0)))
+        rr.log(
+            "camera/right_pts", 
+            rr.Points2D(right_pts, radii=5, colors=(0, 255, 0))
+        )
+        rr.log("camera/moved_pts", rr.Points2D(moved_pts, radii=6, colors=(255, 0, 0)))
 
         segments = np.stack([left_pts, right_pts], axis=1)
-        rr.log("camera/frame/segments", rr.LineStrips2D(segments, radii=1, colors=(0, 255, 0)))
+        rr.log("camera/segments", rr.LineStrips2D(segments, radii=1, colors=(0, 255, 0)))
 
         rr.log("world/pose", rr.LineStrips3D([vo.poses]))
 
-        clock.tick(FPS)
+        dt = time.monotonic() - t
+        sleep = FREQ - dt
+        if sleep > 0:
+            time.sleep(sleep)
 
 if __name__ == "__main__":
     import argparse

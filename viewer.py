@@ -2,6 +2,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
+
 class Viewer:
     timestamps: list[int]
     as_nparray: list[np.ndarray]
@@ -33,6 +34,3 @@ class Viewer:
         self.idx += 1
         return self.as_nparray[idx], self.timestamps[idx]
 
-if __name__ == "__main__":
-    """Convert frames to video."""
-    import argparse

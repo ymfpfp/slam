@@ -2,6 +2,7 @@ import cv2 as cv
 import numpy as np
 import yaml
 
+
 class Camera:
     width: int
     height: int
@@ -37,6 +38,7 @@ class Camera:
             self.D = np.array(data["distortion_coefficients"], dtype=np.float32)
 
             self.rig_to_camera = np.array(data["T_Cam0"]["data"], dtype=np.float32).reshape(4, 4)
+
 
 class StereoCamera:
     width: int
@@ -97,17 +99,16 @@ class StereoCamera:
 
     def triangulate_points(self, l_pts: np.ndarray, r_pts: np.ndarray):
         """Triangulate points to return (x, y, z) vectors in 3D space along with their matching 2D vector."""
+
         # Convert from (N, 2) -> (2, N) to get (x, y).
         l_transposed = l_pts.transpose()
         r_transposed = r_pts.transpose()
+
         # I assume OpenCV uses epipolar geometry to calculate the z value.
         triangulated = cv.triangulatePoints(self.left_P, self.right_P, l_transposed, r_transposed)
 
         # Convert to (x, y, z) by slicing and dividing by w.
         pts = triangulated[:3] / triangulated[3]
-
-        # Filter by z > 0.
-        mask = pts[:, 2] > 0
 
         # Tranpose to get (N, 3) vs. (3, N)
         return pts.transpose()

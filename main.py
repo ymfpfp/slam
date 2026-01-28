@@ -33,14 +33,6 @@ def main():
 
     vo = VisualOdometry()
 
-    FRAMES = 2
-    # Purely for purposes of rendering.
-    scale = 0.5
-    scaled = (int(W * scale), int(H * scale))
-
-    # In the bottom half, we're going to render zoom in/out
-    zoom = 0.5
-
     rr.init("vio", spawn=True)
     rr.send_blueprint(
         rrb.Blueprint(
@@ -75,17 +67,17 @@ def main():
         left_array, _ = left.next()
         right_array, _ = right.next()
 
-        left_as_gray = cv.cvtColor(left_array, cv.COLOR_BGR2GRAY)
-        right_as_gray = cv.cvtColor(right_array, cv.COLOR_BGR2GRAY)
+        lr_frame = cv.remap(left_array, lr_x, lr_y, cv.INTER_LINEAR)
+        rr_frame = cv.remap(right_array, rr_x, rr_y, cv.INTER_LINEAR)
 
-        left_pts, right_pts, moved_pts = vo.track(
+        left_as_gray = cv.cvtColor(lr_frame, cv.COLOR_BGR2GRAY)
+        right_as_gray = cv.cvtColor(rr_frame, cv.COLOR_BGR2GRAY)
+
+        left_pts, right_pts, _ = vo.track(
             stereo_camera, 
             left_as_gray, 
             right_as_gray
         )
-
-        lr_frame = cv.remap(left_array, lr_x, lr_y, cv.INTER_LINEAR)
-        rr_frame = cv.remap(right_array, rr_x, rr_y, cv.INTER_LINEAR)
     
         stitched = np.concatenate([lr_frame, rr_frame], axis=1)
         rr.log("camera", rr.Image(stitched))
@@ -96,7 +88,6 @@ def main():
             "camera/right_pts", 
             rr.Points2D(right_pts, radii=5, colors=(0, 255, 0))
         )
-        rr.log("camera/moved_pts", rr.Points2D(moved_pts, radii=6, colors=(255, 0, 0)))
 
         segments = np.stack([left_pts, right_pts], axis=1)
         rr.log("camera/segments", rr.LineStrips2D(segments, radii=1, colors=(0, 255, 0)))

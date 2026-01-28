@@ -10,6 +10,8 @@ With stereo (rectification):
 4. Use triangulated points to perform Point-aNd-Perspective approach to get pose estimate.
 5. Integrate poses over time. Write file and visualize
 
+https://github.com/user-attachments/assets/d9596ee9-d54a-4aa8-9dd9-d46dc827ee0d
+
 With inertial odometry, fused with EKP:
 
 ## Notes
